@@ -1,6 +1,6 @@
 // Offline: app-bestanden en kaarttegels uit de cache als er geen internet is.
-const C = 'reismap-mx-v1';
-const SHELL = ['./', 'index.html', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-180.png',
+const C = 'reismap-mx-v2';
+const SHELL = ['./', 'index.html', 'app.js', 'data.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-180.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== 'tiles').map(k => caches.delete(k)))).then(() => self.clients.claim())); });

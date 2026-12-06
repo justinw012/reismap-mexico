@@ -72,6 +72,14 @@ function buildDays() {
   for (const l of T.legs) { const d = pDT(l.dep) || pDate(l.dep); if (!d) continue; const a = T.stops.find(s => s.id === l.from)?.name || '?', b = T.stops.find(s => s.id === l.to)?.name || '?'; get(d).items.push({ t: d, ic: modeIcon(l.mode), txt: `${pDT(l.dep) && /\d:\d/.test(l.dep) ? fHM(d) + ' ' : ''}${a} → ${b}${l.booked ? ' ✓' : ''}` }); }
   for (const m of T.mustDos) { const d = pDT(m.at); if (d) get(d).items.push({ t: d, ic: '🎟️', txt: `${/\d:\d/.test(m.at) ? fHM(d) + ' ' : ''}${m.text}${m.booked ? ' ✓' : ''}` }); }
   for (const st of T.stays) { const d = pDate(st.checkOut); if (d) get(d).items.push({ t: d, ic: '🧳', txt: `Uitchecken ${st.name}` }); }
+  // Reistip tussen opeenvolgende stops als er nog geen vervoer is ingevuld
+  const p = planned().filter(s => sd[s.id]);
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i];
+    if (T.legs.some(l => (l.from === a.id && l.to === b.id))) continue;
+    const t = window.MX && MX.tip(a, b); if (!t) continue;
+    get(sd[b.id]).items.push({ t: new Date(sd[b.id].getTime() - 1), ic: modeIcon(t.mode), tip: true, txt: `${a.name} → ${b.name}: ${t.text}${t.alt ? ' · of ' + t.alt.toLowerCase() : ''}` });
+  }
   const hl = pDT(T.homeLeave); if (hl) get(hl).items.push({ t: hl, ic: '🏠', txt: `${fHM(hl)} vertrek vanaf ${T.home || 'thuis'}` });
   const e = pDate(T.end); if (e) get(e);
   return [...days.values()].sort((a, b) => a.date - b.date).map(d => (d.items.sort((a, b) => a.t - b.t), d));
@@ -119,6 +127,7 @@ async function weather(lat, lon) {
 
 // ---------- Zoeken plaats (Nominatim, Mexico) ----------
 async function geocode(q) {
+  const known = window.MX && MX.find(q); if (known) return { lat: known.lat, lon: known.lon };
   try {
     const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=mx&q=${encodeURIComponent(q)}`, { headers: { 'Accept-Language': 'nl,en' } });
     const j = await r.json(); return j[0] ? { lat: +j[0].lat, lon: +j[0].lon } : null;
@@ -159,10 +168,11 @@ function vToday() {
       const stays = stayFor(st.s.id);
       h += `<div class="card"><h3>📍 ${esc(st.s.name)}</h3><div class="muted">Nacht ${st.night} van ${st.nights}${st.night === st.nights ? ' · morgen verder' : ''}</div>`;
       h += stays.length ? stays.map(x => `<div>🛏️ ${esc(x.name)} ${x.booked ? '<span class="badge">geboekt</span>' : '<span class="badge c">concept</span>'}</div>`).join('') : `<div class="warn">⚠️ Nog geen slaapplek</div>`;
+      const pl = window.MX && MX.find(st.s.place || st.s.name); if (pl) h += `<div class="muted" style="margin-top:6px">💡 ${esc(pl.tip)}</div>`;
       h += `<div id="wx" class="muted" style="margin-top:6px"></div></div>`;
       if (st.s.lat) weather(st.s.lat, st.s.lon).then(w => { const el = $('#wx'); if (!w || !el) return; const i = w.time.indexOf(iso(d)); if (i < 0) return; const hrs = w.precipitation_hours[i]; el.textContent = `🌡️ ${Math.round(w.temperature_2m_min[i])}–${Math.round(w.temperature_2m_max[i])}°C · ` + (w.precipitation_sum[i] < 0.5 ? 'droog' : `${w.precipitation_probability_max[i]}% kans op regen, ~${Math.round(hrs)} uur`); });
     }
-    if (info.items.length) h += `<div class="card"><h3>Vandaag</h3>${info.items.map(i => `<div class="item"><div class="ic">${i.ic}</div><div class="tx">${esc(i.txt)}</div></div>`).join('')}</div>`;
+    if (info.items.length) h += `<div class="card"><h3>Vandaag</h3>${info.items.map(i => `<div class="item"><div class="ic">${i.ic}</div><div class="tx${i.tip ? ' muted' : ''}">${i.tip ? 'Tip: ' : ''}${esc(i.txt)}</div></div>`).join('')}</div>`;
     if (st) { const md = T.mustDos.filter(m => m.stopId === st.s.id && !m.at && !m.done); if (md.length) h += `<div class="card"><h3>⭐ Must do's hier</h3>${md.map(m => `<div class="item"><div class="ic">☆</div><div class="tx">${esc(m.text)}</div></div>`).join('')}</div>`; }
   }
   const next = days.filter(x => x.date > d).slice(0, 3);
@@ -183,7 +193,7 @@ function vPlan() {
     if (!open) continue;
     let rows = '';
     for (const st of day.stops) if (st.night === 1) rows += `<div class="item" data-stop="${st.s.id}"><div class="ic">📍</div><div class="tx"><b>${esc(st.s.name)}</b> ${badge(st.s)}<div class="muted">${st.nights} nacht(en)${stayFor(st.s.id).length ? ' · ' + esc(stayFor(st.s.id).map(x => x.name).join(', ')) : ' · <span class="warn">geen verblijf</span>'}${ov[st.s.id] ? ` · <span class="warn">overlapt met ${esc(ov[st.s.id].join(', '))}</span>` : ''}</div></div></div>`;
-    for (const it of day.items) rows += `<div class="item"><div class="ic">${it.ic}</div><div class="tx">${esc(it.txt)}</div></div>`;
+    for (const it of day.items) rows += `<div class="item"><div class="ic">${it.ic}</div><div class="tx${it.tip ? ' muted' : ''}">${it.tip ? 'Tip: ' : ''}${esc(it.txt)}</div></div>`;
     if (!rows && day.stops.length) rows = `<div class="muted">Nacht ${day.stops[0].night}/${day.stops[0].nights} in ${esc(day.stops[0].s.name)}</div>`;
     if (!rows) rows = `<div class="muted">Nog niets gepland</div>`;
     h += `<div class="card">${rows}</div>`;
@@ -244,13 +254,13 @@ function vAgenda() {
 }
 
 // ---------- Extra's ----------
-const EXTRAS = [['omrekenen', '💱 Omrekenen'], ['budget', '💶 Budget'], ['mustdo', "⭐ Must do's"], ['paklijst', '🎒 Paklijst'], ['reis', '⚙️ Reis']];
+const EXTRAS = [['omrekenen', '💱 Omrekenen'], ['routes', '🧭 Routes'], ['budget', '💶 Budget'], ['mustdo', "⭐ Must do's"], ['paklijst', '🎒 Paklijst'], ['reis', '⚙️ Reis']];
 let convFrom = 'MXN', convIn = '';
 function vExtras() {
   let h = `<div class="chips">${EXTRAS.map(([k, l]) => `<button class="chip ${k === extra ? 'on' : ''}" data-x="${k}">${l}</button>`).join('')}</div><div id="xv"></div>`;
   $('#view').innerHTML = h;
   $('#view').querySelectorAll('[data-x]').forEach(b => b.onclick = () => { extra = b.dataset.x; render(); });
-  ({ omrekenen: xConv, budget: xBudget, mustdo: xMust, paklijst: xPack, reis: xTrip })[extra]();
+  ({ omrekenen: xConv, routes: xRoutes, budget: xBudget, mustdo: xMust, paklijst: xPack, reis: xTrip })[extra]();
 }
 function xConv() {
   const r = R(), at = rates()?.at;
@@ -269,6 +279,20 @@ function xConv() {
   $('#xv').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { convFrom = b.dataset.c; xConv(); });
   $('#xv').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { $('#cin').value = b.dataset.q; out(); });
   if (!at || Date.now() - at > 6 * 3600e3) refreshRates().then(ok => ok && extra === 'omrekenen' && tab === 'extras' && xConv());
+}
+function xRoutes() {
+  const M = window.MX; if (!M) return;
+  let h = M.routes.map((r, i) => `<div class="card"><h3>${esc(r.name)}</h3><div class="muted">${esc(r.why)}</div>
+    <div style="margin:8px 0">${r.stops.map(([n, k], j) => `${j ? '<div class="muted" style="margin-left:26px">↓ ' + esc((M.tip({ name: r.stops[j - 1][0] }, { name: n }) || {}).text || '') + '</div>' : ''}<div>📍 <b>${esc(n)}</b> <span class="muted">${k} nachten</span></div>`).join('')}</div>
+    <button class="ghost" data-route="${i}">Als ideeën toevoegen</button></div>`).join('');
+  h += `<div class="card"><h3>Reistijden tussen plaatsen</h3>${M.transfers.map(t => `<div class="item"><div class="ic">${modeIcon(t[2])}</div><div class="tx"><b>${esc(t[0])} → ${esc(t[1])}</b><div class="muted">${esc(t[3])}${t[4] ? ' · of ' + esc(t[4].toLowerCase()) : ''}</div></div></div>`).join('')}
+   <div class="muted" style="margin-top:8px">Richttijden. Check de actuele tijden in de ADO-app of de Tren Maya-app.</div></div>`;
+  $('#xv').innerHTML = h;
+  $('#xv').querySelectorAll('[data-route]').forEach(b => b.onclick = () => {
+    const r = M.routes[+b.dataset.route];
+    for (const [n, k] of r.stops) { if (T.stops.some(s => (s.place || s.name) === n)) continue; const p = M.find(n); T.stops.push({ id: uid(), name: n, place: n, nights: k, arrive: '', status: 'idee', note: '', lat: p?.lat, lon: p?.lon }); }
+    save(); toast('Toegevoegd als ideeën in Plan');
+  });
 }
 function xBudget() {
   const tot = T.expenses.reduce((a, x) => a + (conv(+x.amount, x.cur, 'EUR') ?? 0), 0);
