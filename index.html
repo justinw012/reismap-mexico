@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Reismap">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<title>Reismap Mexico</title>
+<style>
+:root{--p:#0f766e;--pl:#ccfbf1;--bg:#f6f7f8;--card:#fff;--t:#1f2937;--m:#6b7280;--w:#b91c1c;--b:#e5e7eb;--a:#d97706}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2026;--t:#e5e7eb;--m:#9ca3af;--b:#2b323a;--pl:#134e4a}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t)}
+header{position:sticky;top:0;z-index:5;background:var(--p);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px}
+header h1{margin:0;font-size:18px}header small{opacity:.85}
+main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;display:flex;background:var(--card);border-top:1px solid var(--b);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:8px 0 6px;color:var(--m);font-size:11px}
+nav button span{display:block;font-size:20px}
+nav button.on{color:var(--p);font-weight:600}
+.card{background:var(--card);border-radius:14px;padding:12px 14px;margin:0 0 10px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.card h3{margin:0 0 6px;font-size:15px}
+.muted{color:var(--m);font-size:13px}.warn{color:var(--w)}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px}
+.chip{border:1px solid var(--b);background:var(--card);color:var(--t);border-radius:18px;padding:6px 12px;white-space:nowrap;font-size:14px}
+.chip.on{background:var(--pl);border-color:var(--p);color:var(--p);font-weight:600}
+button.btn{background:var(--p);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px}
+button.ghost{background:none;border:1px solid var(--b);color:var(--t);border-radius:10px;padding:8px 12px}
+input,select,textarea{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--b);border-radius:10px;background:var(--card);color:var(--t)}
+label{font-size:12px;color:var(--m);display:block;margin:8px 0 2px}
+.day{font-size:12px;font-weight:700;color:var(--p);margin:14px 4px 4px;text-transform:capitalize}
+.day.past{color:var(--m);cursor:pointer}
+.item{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--b)}
+.item:first-child{border-top:0}.item .ic{font-size:20px;width:26px;text-align:center}
+.item .tx{flex:1}.item .tx b{font-weight:600}
+.badge{font-size:11px;border-radius:8px;padding:1px 6px;background:var(--pl);color:var(--p);margin-left:4px}
+.badge.c{background:#fef3c7;color:#92400e}.badge.i{background:#ede9fe;color:#5b21b6}
+#map{height:calc(100vh - 230px);border-radius:14px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.grid div{min-height:54px;border-radius:6px;font-size:10px;padding:2px 3px;overflow:hidden}
+.grid .h{min-height:0;text-align:center;color:var(--m);font-weight:600}
+.big{font-size:24px;font-weight:700;white-space:nowrap}
+dialog{border:0;border-radius:16px;padding:16px;width:min(94vw,480px);background:var(--card);color:var(--t)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.fab{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));width:54px;height:54px;border-radius:27px;background:var(--p);color:#fff;border:0;font-size:28px;box-shadow:0 3px 8px rgba(0,0,0,.25);z-index:7}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:150px;background:#111;color:#fff;padding:8px 14px;border-radius:10px;font-size:14px;z-index:20}
+</style>
+</head>
+<body>
+<header><h1 id="title">Reismap Mexico</h1><small id="sub"></small></header>
+<main id="view"></main>
+<button class="fab" id="fab" title="Toevoegen">+</button>
+<nav id="nav"></nav>
+<dialog id="dlg"></dialog>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
