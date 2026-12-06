@@ -220,24 +220,46 @@ const legHtml = l => [['Opties', l.options], ['Duur', l.duration], ['Kosten', l.
 const badge = s => s.status === 'idee' ? '<span class="badge i">idee</span>' : isFirm(s) ? '<span class="badge">vast</span>' : '<span class="badge c">concept</span>';
 
 // ---------- Kaart ----------
-let map;
+let map, mapView = 'mijn';
+const MODE_STYLE = { Vliegtuig: { color: '#2563eb', dashArray: '2 8' }, Bus: { color: '#0f766e' }, Trein: { color: '#b45309' }, Colectivo: { color: '#0f766e', dashArray: '8 6' }, Taxi: { color: '#6b7280', dashArray: '8 6' }, Uber: { color: '#6b7280', dashArray: '8 6' }, Boot: { color: '#0891b2', dashArray: '8 6' }, Auto: { color: '#6b7280' } };
+function pin(lbl, bg) { return L.divIcon({ className: '', html: `<div style="background:${bg};color:#fff;border-radius:14px;min-width:26px;height:26px;padding:0 4px;display:flex;align-items:center;justify-content:center;font-weight:700;border:2px solid #fff;box-shadow:0 1px 3px #0006">${lbl}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }); }
+/** Lijn tussen twee punten met vervoersicoon in het midden */
+function segment(a, b, mode, html) {
+  const st = Object.assign({ weight: 4, opacity: .85 }, MODE_STYLE[mode] || MODE_STYLE.Bus);
+  L.polyline([[a.lat, a.lon], [b.lat, b.lon]], st).addTo(map).bindPopup(html);
+  L.marker([(a.lat + b.lat) / 2, (a.lon + b.lon) / 2], { icon: L.divIcon({ className: '', html: `<div style="background:var(--card);border-radius:12px;width:24px;height:24px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px #0005;font-size:14px">${modeIcon(mode)}</div>`, iconSize: [24, 24], iconAnchor: [12, 12] }) }).addTo(map).bindPopup(html);
+}
 function vMap() {
-  $('#view').innerHTML = `<div id="map"></div><div class="card muted" style="margin-top:10px">Tik op een stop voor details. Kaartgegevens © OpenStreetMap.</div>`;
+  const routes = (window.MX && MX.routes) || [];
+  $('#view').innerHTML = `<div class="chips"><button class="chip ${mapView === 'mijn' ? 'on' : ''}" data-mv="mijn">🗺️ Mijn reis</button>${routes.map((r, i) => `<button class="chip ${mapView === String(i) ? 'on' : ''}" data-mv="${i}">🧭 ${esc(r.name.replace(/\s*\(.*\)/, ''))}</button>`).join('')}</div>
+    <div id="map"></div><div class="card muted" id="mapinfo" style="margin-top:10px">Tik op een lijn of icoon voor reistijd en advies. 🚌 bus · ✈️ vlucht (stippel) · 🚆 trein · 🚐 colectivo. Kaartgegevens © OpenStreetMap.</div>`;
+  $('#view').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { mapView = b.dataset.mv; vMap(); });
   if (!window.L) { $('#map').textContent = 'Kaart niet beschikbaar (offline).'; return; }
   map = L.map('map', { zoomControl: false }).setView([21, -99], 5);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
-  const pts = []; let n = 0;
-  for (const s of T.stops) {
-    if (!s.lat) continue;
-    const idea = s.status === 'idee'; if (!idea) n++;
-    const lbl = idea ? '💡' : n;
-    const m = L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html: `<div style="background:${idea ? '#7c3aed' : '#0f766e'};color:#fff;border-radius:14px;min-width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:700;border:2px solid #fff;box-shadow:0 1px 3px #0006">${lbl}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(map);
-    m.on('click', () => stopDialog(s));
-    if (!idea) pts.push([s.lat, s.lon]);
+  const all = [];
+  if (mapView !== 'mijn' && routes[+mapView]) {
+    const r = routes[+mapView], pts = r.stops.map(([n, k]) => Object.assign({ name: n, k }, MX.find(n))).filter(p => p.lat);
+    pts.forEach((p, i) => { L.marker([p.lat, p.lon], { icon: pin(i + 1, '#7c3aed') }).addTo(map).bindPopup(`<b>${esc(p.name)}</b> · ${p.k} nachten<br>${esc(p.tip || '')}`); all.push([p.lat, p.lon]); });
+    for (let i = 1; i < pts.length; i++) { const t = MX.tip(pts[i - 1], pts[i]) || { mode: 'Bus', text: '' }; segment(pts[i - 1], pts[i], t.mode, `<b>${esc(pts[i - 1].name)} → ${esc(pts[i].name)}</b><br>${esc(t.text)}${t.alt ? '<br>Of: ' + esc(t.alt) : ''}`); }
+    $('#mapinfo').innerHTML = `<b>${esc(r.name)}</b><br>${esc(r.why)}<div class="row" style="margin-top:8px"><button class="btn" id="addroute">Als ideeën in mijn Plan zetten</button></div>`;
+    $('#addroute').onclick = () => { for (const [n, k] of r.stops) { if (T.stops.some(s => (s.place || s.name) === n)) continue; const p = MX.find(n); T.stops.push({ id: uid(), name: n, place: n, nights: k, arrive: '', status: 'idee', note: '', lat: p?.lat, lon: p?.lon }); } save(); toast('Toegevoegd als ideeën in Plan'); };
+  } else {
+    const sd = startDates(), seq = planned().filter(s => s.lat && sd[s.id]).sort((a, b) => sd[a.id] - sd[b.id]);
+    let n = 0;
+    for (const s of T.stops) {
+      if (!s.lat) continue;
+      const idea = s.status === 'idee'; if (!idea) n++;
+      L.marker([s.lat, s.lon], { icon: pin(idea ? '💡' : n, idea ? '#7c3aed' : '#0f766e') }).addTo(map).on('click', () => stopDialog(s));
+      all.push([s.lat, s.lon]);
+    }
+    for (let i = 1; i < seq.length; i++) {
+      const a = seq[i - 1], b = seq[i], l = T.legs.find(x => x.from === a.id && x.to === b.id);
+      if (l) segment(a, b, l.mode, `<b>${esc(a.name)} → ${esc(b.name)}</b>${l.dep ? ' · ' + esc(l.dep) : ''}${l.booked ? ' ✓ geboekt' : ''}${l.duration ? '<br>⏱️ ' + esc(l.duration) : ''}${l.cost ? '<br>💶 ' + esc(l.cost) : ''}${l.advice ? '<br>' + esc(l.advice) : ''}`);
+      else { const t = (window.MX && MX.tip(a, b)) || { mode: 'Bus', text: '' }; segment(a, b, t.mode, `<b>${esc(a.name)} → ${esc(b.name)}</b><br>Tip: ${esc(t.text)}${t.alt ? '<br>Of: ' + esc(t.alt) : ''}`); }
+    }
+    for (const m of T.mustDos) if (m.lat) L.marker([m.lat, m.lon], { icon: L.divIcon({ className: '', html: '<div style="font-size:20px">⭐</div>', iconSize: [20, 20] }) }).addTo(map).bindPopup(esc(m.text));
   }
-  for (const m of T.mustDos) if (m.lat) L.marker([m.lat, m.lon], { icon: L.divIcon({ className: '', html: '<div style="font-size:20px">⭐</div>', iconSize: [20, 20] }) }).addTo(map).bindPopup(esc(m.text));
-  if (pts.length > 1) L.polyline(pts, { color: '#0f766e', weight: 3, opacity: .7 }).addTo(map);
-  const all = T.stops.filter(s => s.lat).map(s => [s.lat, s.lon]);
   if (all.length) map.fitBounds(all, { padding: [30, 30], maxZoom: 11 });
 }
 
