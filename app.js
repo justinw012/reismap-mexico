@@ -182,7 +182,7 @@ function vToday() {
   const r = R(); if (r) h += `<div class="card muted">💱 1 € = $${r.MXN.toFixed(1)} MXN · 1 US$ = $${(r.MXN / r.USD).toFixed(1)} MXN</div>`;
   const imp = `<label class="btn" style="display:block;text-align:center;margin-top:8px">📥 Excel importeren<input type="file" id="xls" accept=".xlsx,.xls" hidden></label><div class="muted" id="xlsmsg" style="margin-top:6px"></div>`;
   if (!T.stops.length) h = `<div class="card"><h3>Welkom 👋</h3><div class="muted">Importeer je reisschema (Excel) om te beginnen, of voeg stops toe met de +.</div>${imp}</div>` + h;
-  else h += `<div class="card"><h3>Reisschema</h3><div class="muted">Nieuwe versie van je Excel? Importeer opnieuw; uitgaven, paklijst en must do's blijven staan.</div>${imp}</div>`;
+  else h = `<div class="card">${imp}<div class="muted" style="margin-top:4px">Nieuwe versie van je Excel? Importeer opnieuw; uitgaven, paklijst en must do's blijven staan.</div></div>` + h;
   $('#view').innerHTML = h;
   $('#xls').onchange = e => importExcel(e.target.files[0]);
 }
@@ -478,6 +478,6 @@ $('#fab').onclick = () => {
 };
 
 // ---------- Start ----------
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
 render();
 refreshRates().then(ok => ok && render());

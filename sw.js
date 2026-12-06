@@ -1,8 +1,8 @@
 // Offline: app-bestanden en kaarttegels uit de cache als er geen internet is.
-const C = 'reismap-mx-v5';
+const C = 'reismap-mx-v6';
 const SHELL = ['./', 'index.html', 'app.js', 'data.js', 'excel.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-180.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(x => new Request(x, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== 'tiles').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
@@ -18,5 +18,6 @@ self.addEventListener('fetch', e => {
     return;
   }
   // App: netwerk eerst (altijd nieuwste versie), anders cache
-  e.respondWith(fetch(e.request).then(r => { if (r.ok) caches.open(C).then(c => c.put(e.request, r.clone())); return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+  const fresh = u.origin === location.origin ? fetch(e.request, { cache: 'no-cache' }) : fetch(e.request);
+  e.respondWith(fresh.then(r => { if (r.ok) caches.open(C).then(c => c.put(e.request, r.clone())); return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });
