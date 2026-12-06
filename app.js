@@ -144,7 +144,7 @@ function render() {
   const s = pDate(T.start), e = pDate(T.end);
   $('#title').textContent = T.name || 'Reismap Mexico';
   const nb = nightsBooked();
-  $('#sub').textContent = [s && e ? `${s.toLocaleDateString(NL, { day: 'numeric', month: 'short' })} – ${e.toLocaleDateString(NL, { day: 'numeric', month: 'short' })}` : 'Stel je reisdatums in bij Extra\'s → Reis', dayOfTrip(today()), nb.total ? `${nb.booked}/${nb.total} nachten geboekt` : ''].filter(Boolean).join(' · ');
+  $('#sub').textContent = [s && e ? `${s.toLocaleDateString(NL, { day: 'numeric', month: 'short' })} – ${e.toLocaleDateString(NL, { day: 'numeric', month: 'short' })}` : 'Importeer je reisschema om te beginnen', dayOfTrip(today()), nb.total ? `${nb.booked}/${nb.total} nachten geboekt` : ''].filter(Boolean).join(' · ');
   $('#fab').style.display = tab === 'extras' && extra === 'omrekenen' ? 'none' : '';
   ({ vandaag: vToday, plan: vPlan, kaart: vMap, agenda: vAgenda, extras: vExtras })[tab]?.();
 }
@@ -180,8 +180,11 @@ function vToday() {
   const next = days.filter(x => x.date > d).slice(0, 3);
   if (next.length) h += `<div class="card"><h3>Komende dagen</h3>${next.map(x => `<div class="item"><div class="ic">📆</div><div class="tx"><b>${dayLabel(x.date)}</b> ${esc(x.stops.map(s => s.s.name).join(', '))}<div class="muted">${x.items.map(i => i.ic + ' ' + esc(i.txt)).join('<br>')}</div></div></div>`).join('')}</div>`;
   const r = R(); if (r) h += `<div class="card muted">💱 1 € = $${r.MXN.toFixed(1)} MXN · 1 US$ = $${(r.MXN / r.USD).toFixed(1)} MXN</div>`;
-  if (!T.stops.length) h += `<div class="card"><h3>Welkom 👋</h3><div class="muted">Importeer je Excel of voeg stops toe met de +. Stel eerst je reisdatums in bij Extra's → Reis.</div></div>`;
+  const imp = `<label class="btn" style="display:block;text-align:center;margin-top:8px">📥 Excel importeren<input type="file" id="xls" accept=".xlsx,.xls" hidden></label><div class="muted" id="xlsmsg" style="margin-top:6px"></div>`;
+  if (!T.stops.length) h = `<div class="card"><h3>Welkom 👋</h3><div class="muted">Importeer je reisschema (Excel) om te beginnen, of voeg stops toe met de +.</div>${imp}</div>` + h;
+  else h += `<div class="card"><h3>Reisschema</h3><div class="muted">Nieuwe versie van je Excel? Importeer opnieuw; uitgaven, paklijst en must do's blijven staan.</div>${imp}</div>`;
   $('#view').innerHTML = h;
+  $('#xls').onchange = e => importExcel(e.target.files[0]);
 }
 
 // ---------- Plan ----------
