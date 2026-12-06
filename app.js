@@ -32,7 +32,7 @@ const dayLabel = d => d.toLocaleDateString(NL, { weekday: 'short', day: 'numeric
 // ---------- Opslag ----------
 function blank() {
   return { name: 'Mexico', start: '', end: '', home: '', homeLeave: '', dailyBudget: 0,
-    stops: [], stays: [], flights: [], legs: [], mustDos: [], expenses: [],
+    stops: [], stays: [], flights: [], legs: [], mustDos: [], expenses: [], dayNotes: {}, info: [], todos: [], stayOptions: [],
     packing: ['Paspoort', 'Creditcard', 'Wereldstekker (type A/B)', 'Zonnebrand', 'Muggenspray', 'Powerbank', 'Regenjas']
       .map(t => ({ id: uid(), text: t, done: false })) };
 }
@@ -69,7 +69,7 @@ function buildDays() {
     for (let i = 0; i < n; i++) get(addDays(d0, i)).stops.push({ s, night: i + 1, nights: +s.nights || 0 });
   }
   for (const f of T.flights) { const d = pDT(f.dep); if (d) get(d).items.push({ t: d, ic: '✈️', txt: `${fHM(d)} ${f.nr} ${f.from} → ${f.to}` + (f.arr ? ` (aank. ${esc(f.arr.split(' ')[1] || f.arr)})` : '') }); }
-  for (const l of T.legs) { const d = pDT(l.dep) || pDate(l.dep); if (!d) continue; const a = T.stops.find(s => s.id === l.from)?.name || '?', b = T.stops.find(s => s.id === l.to)?.name || '?'; get(d).items.push({ t: d, ic: modeIcon(l.mode), txt: `${pDT(l.dep) && /\d:\d/.test(l.dep) ? fHM(d) + ' ' : ''}${a} → ${b}${l.booked ? ' ✓' : ''}` }); }
+  for (const l of T.legs) { const d = pDT(l.dep) || pDate(l.dep); if (!d) continue; const a = T.stops.find(s => s.id === l.from)?.name || l.fromName || '?', b = T.stops.find(s => s.id === l.to)?.name || l.toName || '?'; get(d).items.push({ t: d, ic: modeIcon(l.mode), leg: l, txt: `${pDT(l.dep) && /\d:\d/.test(l.dep) ? fHM(d) + ' ' : ''}${a} → ${b}${l.duration ? ' · ' + l.duration : ''}${l.booked ? ' ✓' : ''}` }); }
   for (const m of T.mustDos) { const d = pDT(m.at); if (d) get(d).items.push({ t: d, ic: '🎟️', txt: `${/\d:\d/.test(m.at) ? fHM(d) + ' ' : ''}${m.text}${m.booked ? ' ✓' : ''}` }); }
   for (const st of T.stays) { const d = pDate(st.checkOut); if (d) get(d).items.push({ t: d, ic: '🧳', txt: `Uitchecken ${st.name}` }); }
   // Reistip tussen opeenvolgende stops als er nog geen vervoer is ingevuld
@@ -167,12 +167,14 @@ function vToday() {
     if (st) {
       const stays = stayFor(st.s.id);
       h += `<div class="card"><h3>📍 ${esc(st.s.name)}</h3><div class="muted">Nacht ${st.night} van ${st.nights}${st.night === st.nights ? ' · morgen verder' : ''}</div>`;
-      h += stays.length ? stays.map(x => `<div>🛏️ ${esc(x.name)} ${x.booked ? '<span class="badge">geboekt</span>' : '<span class="badge c">concept</span>'}</div>`).join('') : `<div class="warn">⚠️ Nog geen slaapplek</div>`;
+      h += stays.length ? stays.map(x => `<div>🛏️ ${esc(x.name)} ${x.booked ? '<span class="badge">geboekt</span>' : '<span class="badge c">concept</span>'}</div>`).join('') : `<div class="warn">⚠️ Nog geen slaapplek</div>${(T.stayOptions || []).some(o => o.stopId === st.s.id) ? `<div class="muted">🛏️ ${T.stayOptions.filter(o => o.stopId === st.s.id).length} opties bij Extra's → Verblijven</div>` : ''}`;
       const pl = window.MX && MX.find(st.s.place || st.s.name); if (pl) h += `<div class="muted" style="margin-top:6px">💡 ${esc(pl.tip)}</div>`;
       h += `<div id="wx" class="muted" style="margin-top:6px"></div></div>`;
       if (st.s.lat) weather(st.s.lat, st.s.lon).then(w => { const el = $('#wx'); if (!w || !el) return; const i = w.time.indexOf(iso(d)); if (i < 0) return; const hrs = w.precipitation_hours[i]; el.textContent = `🌡️ ${Math.round(w.temperature_2m_min[i])}–${Math.round(w.temperature_2m_max[i])}°C · ` + (w.precipitation_sum[i] < 0.5 ? 'droog' : `${w.precipitation_probability_max[i]}% kans op regen, ~${Math.round(hrs)} uur`); });
     }
     if (info.items.length) h += `<div class="card"><h3>Vandaag</h3>${info.items.map(i => `<div class="item"><div class="ic">${i.ic}</div><div class="tx${i.tip ? ' muted' : ''}">${i.tip ? 'Tip: ' : ''}${esc(i.txt)}</div></div>`).join('')}</div>`;
+    for (const it of info.items) if (it.leg && legHtml(it.leg)) h += `<div class="card"><h3>${it.ic} ${esc(it.txt)}</h3>${legHtml(it.leg)}</div>`;
+    const dn = T.dayNotes?.[fD(d)]; if (dn) h += `<div class="card"><h3>📝 Dagplan</h3>${notesHtml(dn)}</div>`;
     if (st) { const md = T.mustDos.filter(m => m.stopId === st.s.id && !m.at && !m.done); if (md.length) h += `<div class="card"><h3>⭐ Must do's hier</h3>${md.map(m => `<div class="item"><div class="ic">☆</div><div class="tx">${esc(m.text)}</div></div>`).join('')}</div>`; }
   }
   const next = days.filter(x => x.date > d).slice(0, 3);
@@ -195,6 +197,8 @@ function vPlan() {
     for (const st of day.stops) if (st.night === 1) rows += `<div class="item" data-stop="${st.s.id}"><div class="ic">📍</div><div class="tx"><b>${esc(st.s.name)}</b> ${badge(st.s)}<div class="muted">${st.nights} nacht(en)${stayFor(st.s.id).length ? ' · ' + esc(stayFor(st.s.id).map(x => x.name).join(', ')) : ' · <span class="warn">geen verblijf</span>'}${ov[st.s.id] ? ` · <span class="warn">overlapt met ${esc(ov[st.s.id].join(', '))}</span>` : ''}</div></div></div>`;
     for (const it of day.items) rows += `<div class="item"><div class="ic">${it.ic}</div><div class="tx${it.tip ? ' muted' : ''}">${it.tip ? 'Tip: ' : ''}${esc(it.txt)}</div></div>`;
     if (!rows && day.stops.length) rows = `<div class="muted">Nacht ${day.stops[0].night}/${day.stops[0].nights} in ${esc(day.stops[0].s.name)}</div>`;
+    const dn = T.dayNotes?.[fD(day.date)];
+    if (dn) rows += `<details class="dn"><summary>📝 Dagplan${dn.act ? ': ' + esc(dn.act.split('\n')[0].slice(0, 60)) + (dn.act.length > 60 ? '…' : '') : ''}</summary>${notesHtml(dn)}</details>`;
     if (!rows) rows = `<div class="muted">Nog niets gepland</div>`;
     h += `<div class="card">${rows}</div>`;
   }
@@ -209,6 +213,10 @@ function vPlan() {
   $('#undo') && ($('#undo').onclick = undo);
   const t = $('#view').querySelector(`[data-day="${iso(d0)}"]`); if (t) t.scrollIntoView({ block: 'start' });
 }
+const NOTE_KEYS = [['act', '🗓️ Activiteiten'], ['travel', '🚌 Vervoer'], ['advice', '🧭 Reisadvies'], ['food', '🍽️ Eten & drinken'], ['tips', '💡 Tips']];
+const nl2br = s => esc(s).replace(/\n/g, '<br>');
+const notesHtml = n => NOTE_KEYS.filter(([k]) => n[k]).map(([k, l]) => `<div class="note"><b>${l}</b><div>${nl2br(n[k])}</div></div>`).join('');
+const legHtml = l => [['Opties', l.options], ['Duur', l.duration], ['Kosten', l.cost], ['Advies', l.advice], ['Let op', l.note]].filter(x => x[1]).map(([k, v]) => `<div class="note"><b>${k}</b><div>${nl2br(v)}</div></div>`).join('');
 const badge = s => s.status === 'idee' ? '<span class="badge i">idee</span>' : isFirm(s) ? '<span class="badge">vast</span>' : '<span class="badge c">concept</span>';
 
 // ---------- Kaart ----------
@@ -254,13 +262,13 @@ function vAgenda() {
 }
 
 // ---------- Extra's ----------
-const EXTRAS = [['omrekenen', '💱 Omrekenen'], ['routes', '🧭 Routes'], ['budget', '💶 Budget'], ['mustdo', "⭐ Must do's"], ['paklijst', '🎒 Paklijst'], ['reis', '⚙️ Reis']];
+const EXTRAS = [['omrekenen', '💱 Omrekenen'], ['regelen', '✅ Regelen'], ['verblijf', '🛏️ Verblijven'], ['info', 'ℹ️ Info'], ['routes', '🧭 Routes'], ['budget', '💶 Budget'], ['mustdo', "⭐ Must do's"], ['paklijst', '🎒 Paklijst'], ['reis', '⚙️ Reis']];
 let convFrom = 'MXN', convIn = '';
 function vExtras() {
   let h = `<div class="chips">${EXTRAS.map(([k, l]) => `<button class="chip ${k === extra ? 'on' : ''}" data-x="${k}">${l}</button>`).join('')}</div><div id="xv"></div>`;
   $('#view').innerHTML = h;
   $('#view').querySelectorAll('[data-x]').forEach(b => b.onclick = () => { extra = b.dataset.x; render(); });
-  ({ omrekenen: xConv, routes: xRoutes, budget: xBudget, mustdo: xMust, paklijst: xPack, reis: xTrip })[extra]();
+  ({ omrekenen: xConv, routes: xRoutes, regelen: xTodo, verblijf: xStays, info: xInfo, budget: xBudget, mustdo: xMust, paklijst: xPack, reis: xTrip })[extra]();
 }
 function xConv() {
   const r = R(), at = rates()?.at;
@@ -279,6 +287,24 @@ function xConv() {
   $('#xv').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { convFrom = b.dataset.c; xConv(); });
   $('#xv').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { $('#cin').value = b.dataset.q; out(); });
   if (!at || Date.now() - at > 6 * 3600e3) refreshRates().then(ok => ok && extra === 'omrekenen' && tab === 'extras' && xConv());
+}
+function xTodo() {
+  const L = T.todos || [];
+  const urg = u => /kritiek/i.test(u) ? 'warn' : /hoog/i.test(u) ? 'badge c' : 'badge';
+  $('#xv').innerHTML = `<div class="card">${L.map(x => `<div class="item"><input type="checkbox" style="width:auto" data-td="${x.id}" ${x.done ? 'checked' : ''}><div class="tx"><details><summary style="${x.done ? 'text-decoration:line-through;color:var(--m)' : ''}"><b>${esc(x.text)}</b>${x.urgency && !x.done ? ` <span class="${urg(x.urgency)}">${esc(x.urgency)}</span>` : ''}</summary><div class="muted">${[x.when && '⏰ ' + esc(x.when), x.where && '📍 ' + esc(x.where), x.why && nl2br(x.why)].filter(Boolean).join('<br>')}</div></details></div></div>`).join('') || '<div class="muted">Niets te regelen. Importeer je Excel bij ⚙️ Reis.</div>'}</div>`;
+  $('#xv').querySelectorAll('[data-td]').forEach(c => c.onchange = () => { T.todos.find(x => x.id === c.dataset.td).done = c.checked; save(false); xTodo(); });
+}
+function xStays() {
+  const L = T.stayOptions || []; if (!L.length) { $('#xv').innerHTML = `<div class="card muted">Nog geen verblijfopties. Importeer je Excel bij ⚙️ Reis.</div>`; return; }
+  const groups = [...new Set(L.map(x => x.dest))];
+  $('#xv').innerHTML = groups.map(g => `<div class="card"><h3>${esc(g)}</h3>${L.filter(x => x.dest === g).map(x => `<details class="dn"><summary><b>${esc(x.name)}</b> ${x.booked ? '<span class="badge">geboekt</span>' : /voorkeur/i.test(x.pref) ? '<span class="badge c">voorkeur</span>' : ''}<div class="muted">${esc([x.type, x.area].filter(Boolean).join(' · '))}</div></summary>
+    ${[['Prijs', x.price], ['Rating', x.rating], ['Waarom', x.why]].filter(y => y[1]).map(([k, v]) => `<div class="note"><b>${k}</b><div>${nl2br(v)}</div></div>`).join('')}
+    ${/^https?:\/\//.test(x.link) ? `<a class="ghost" style="display:inline-block;margin-top:6px" href="${esc(x.link)}" target="_blank" rel="noopener">Zoeken ↗</a>` : ''}</details>`).join('')}</div>`).join('');
+}
+function xInfo() {
+  const L = T.info || []; if (!L.length) { $('#xv').innerHTML = `<div class="card muted">Nog geen info. Importeer je Excel bij ⚙️ Reis.</div>`; return; }
+  $('#xv').innerHTML = L.map(s => `<div class="card"><h3>${esc(s.title)}</h3>${s.intro ? `<div class="muted">${nl2br(s.intro)}</div>` : ''}
+    ${s.items.map(it => `<details class="dn"><summary><b>${esc(it.title || '—')}</b></summary>${it.fields.map(([k, v]) => `<div class="note">${k ? `<b>${esc(k)}</b>` : ''}<div>${nl2br(v)}</div></div>`).join('')}</details>`).join('')}</div>`).join('');
 }
 function xRoutes() {
   const M = window.MX; if (!M) return;
@@ -326,7 +352,7 @@ function xTrip() {
   <button class="btn" id="tsave" style="margin-top:10px">Opslaan</button></div>
   <div class="card"><h3>Gegevens</h3>
   <label>Excel importeren (.xlsx)</label><input type="file" id="xls" accept=".xlsx,.xls,.csv">
-  <div class="muted" id="xlsmsg">Het importformaat wordt afgestemd op jouw Excel-bestand.</div>
+  <div class="muted" id="xlsmsg">Reisschema met tabbladen Dagplanning, Transport, Accommodaties, Boekingen vooraf en info. Vervangt stops, verblijven en reizen; uitgaven, paklijst en must do's blijven staan.</div>
   <div class="row" style="margin-top:10px"><button class="ghost" id="bexp">Back-up maken</button><label class="ghost" style="text-align:center;margin:0;padding:8px 12px;border:1px solid var(--b);border-radius:10px;color:var(--t);font-size:15px">Back-up terugzetten<input type="file" id="bimp" accept=".json" hidden></label></div>
   <button class="ghost" id="bwipe" style="margin-top:10px;color:var(--w)">Alles wissen</button></div>
   <div class="card muted">Op iPhone: open deze pagina in Safari → Deel → "Zet op beginscherm". Daarna werkt de app ook offline. Alles blijft op dit toestel.</div>`;
@@ -349,7 +375,8 @@ async function importExcel(file) {
   const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true });
   const res = window.ExcelImport ? window.ExcelImport(wb, T) : null;
   if (!res) { $('#xlsmsg').textContent = `Gelezen: ${wb.SheetNames.join(', ')}. Het importformaat wordt nog afgestemd op jouw bestand.`; return; }
-  undoStack.push(localStorage.getItem(KEY)); T = res.trip; save(false); toast(res.msg || 'Geïmporteerd');
+  if (!confirm('Planning vervangen door de inhoud van dit bestand? (Ongedaan maken kan via Plan)')) return;
+  undoStack.push(localStorage.getItem(KEY)); T = res.trip; save(false); toast('Geïmporteerd'); const m = $('#xlsmsg'); if (m) m.textContent = res.msg;
 }
 
 // ---------- Dialogen ----------
